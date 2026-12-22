@@ -49,7 +49,7 @@ func TestPhoneCollector(t *testing.T) {
 		t.Fatalf("sessions %v, %v", list, err)
 	}
 	lines, err := p.History(ctx, key)
-	if err != nil || !reflect.DeepEqual(lines, []ChatLine{{"user", "起个标题"}, {"assistant", "海边的冬天"}}) {
+	if err != nil || !reflect.DeepEqual(lines, []ChatLine{{"user", "起个标题", nil}, {"assistant", "海边的冬天", nil}}) {
 		t.Fatalf("history %v, %v", lines, err)
 	}
 	sent, err := p.Send(ctx, key, "继续")
@@ -99,7 +99,7 @@ func TestPhoneForwardedBridge(t *testing.T) {
 		}
 	}
 	lines, err := p.History(ctx, "agent:main:isolated")
-	if err != nil || !reflect.DeepEqual(lines, []ChatLine{{"user", "你好"}, {"assistant", "早上好"}}) {
+	if err != nil || !reflect.DeepEqual(lines, []ChatLine{{"user", "你好", nil}, {"assistant", "早上好", nil}}) {
 		t.Fatalf("history %v, %v", lines, err)
 	}
 }

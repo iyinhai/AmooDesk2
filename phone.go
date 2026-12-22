@@ -29,8 +29,9 @@ type Conversation struct {
 }
 
 type ChatLine struct {
-	Role string `json:"role"`
-	Text string `json:"text"`
+	Role  string       `json:"role"`
+	Text  string       `json:"text"`
+	Files []Attachment `json:"files,omitempty"`
 }
 
 type Delivery struct {
@@ -49,9 +50,10 @@ var phoneHTTP = &http.Client{
 }
 
 type phoneMessage struct {
-	Role string `json:"role"`
-	Who  string `json:"who"`
-	Text string `json:"text"`
+	Role               string `json:"role"`
+	Who                string `json:"who"`
+	Text               string `json:"text"`
+	Attachments, Files json.RawMessage
 }
 
 type phoneResponse struct {
@@ -167,10 +169,7 @@ func (p Phone) History(ctx context.Context, key string) ([]ChatLine, error) {
 		return nil, errors.New("手机未返回 Amoo 聊天记录")
 	}
 	lines := make([]ChatLine, 0, len(messages))
-	for _, m := range messages {
-		if strings.TrimSpace(m.Text) == "" {
-			continue
-		}
+	for i, m := range messages {
 		role := m.Role
 		if role == "" {
 			role = m.Who
@@ -183,7 +182,10 @@ func (p Phone) History(ctx context.Context, key string) ([]ChatLine, error) {
 		default:
 			continue
 		}
-		lines = append(lines, ChatLine{Role: role, Text: m.Text})
+		text, files := extractAttachments(key, fmt.Sprint(i), m.Text, false, m.Attachments, m.Files)
+		if strings.TrimSpace(text) != "" || len(files) > 0 {
+			lines = append(lines, ChatLine{Role: role, Text: text, Files: files})
+		}
 	}
 	return lines, nil
 }

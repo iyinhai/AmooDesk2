@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.relay.invalid; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>远程派单 · Amoo Desk</title>
+  <link rel="icon" href="./mark.png">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./config.js" defer></script>
+  <script defer src="./api.js"></script>
+  <script defer src="./ui.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="./mark.png" width="40" height="40" alt="">Amoo Desk<span>2.0</span></div>
+    <button id="manage" hidden>我的电脑<span id="deviceCount"></span></button>
+  </header>
+  <main>
+    <section id="pairPanel" aria-labelledby="pairTitle">
+      <div class="art" aria-hidden="true">
+        <div class="laptop"><div class="display"><img src="./mark.png" width="58" height="58" alt=""></div></div>
+        <div class="handset">
+          <svg viewBox="0 0 32 32"><path d="M4 12V7a3 3 0 0 1 3-3h5m8 0h5a3 3 0 0 1 3 3v5M4 20v5a3 3 0 0 0 3 3h5m8 0h5a3 3 0 0 0 3-3v-5M4 16h24"/></svg>
+        </div>
+      </div>
+      <h1 id="pairTitle">正在连接</h1>
+      <p id="pairInfo" role="status">正在读取本浏览器中的配对记录。</p>
+      <ol class="panel" id="guide" hidden>
+        <li>在 Mac 上打开 Amoo Desk 2，点「远程派单」。</li>
+        <li>给电脑命名，选择确认方式，点「生成远程配对码」。</li>
+        <li>用手机扫码，在常用浏览器里打开。下次用同一个浏览器访问即可。</li>
+      </ol>
+      <button id="retry" class="secondary" hidden>重新读取配对</button>
+      <noscript>请开启浏览器的 JavaScript 功能后重新打开。</noscript>
+    </section>
+
+    <section id="workspace" hidden>
+      <h1>远程派单</h1>
+      <button id="deviceButton" class="panel" aria-label="选择接收任务的电脑">
+        <span class="deviceIcon" aria-hidden="true">
+          <svg viewBox="0 0 36 30"><rect x="4" y="3" width="28" height="20" rx="2.5"/><path d="M1 26h34M15 23h6"/></svg>
+        </span>
+        <span class="deviceText"><strong id="machine"></strong><span id="presence" role="status">正在连接</span></span>
+        <svg class="arrows" aria-hidden="true" viewBox="0 0 22 22"><path d="m6 8 5-5 5 5M6 14l5 5 5-5"/></svg>
+      </button>
+      <p id="network" class="error" hidden role="status"></p>
+      <div class="columns">
+        <form id="composer">
+          <div class="panel editor">
+            <div class="row"><label for="prompt">任务内容</label><span id="counter">0 / 8000</span></div>
+            <textarea id="prompt" rows="4" placeholder="想让电脑帮你做什么？" aria-describedby="counter"></textarea>
+            <div class="row">
+              <span id="toolLabel">执行工具</span>
+              <div id="engines" role="group" aria-labelledby="toolLabel"></div>
+            </div>
+          </div>
+          <section class="panel permissions">
+            <label class="option" for="approved">
+              <span><b id="approvalLabel">在 Mac 上确认</b><small id="approvalHint">收到后需在电脑上确认运行。</small></span>
+              <input type="checkbox" id="approved" role="switch" hidden>
+            </label>
+            <label class="option" for="write" id="writeRow" hidden>
+              <span><b>允许写入任务目录</b><small>本次任务可在独立目录中生成和修改文件。</small></span>
+              <input type="checkbox" id="write" role="switch">
+            </label>
+          </section>
+          <p id="issue" role="alert" class="error" hidden></p>
+          <button type="submit" id="review" class="primary" disabled>核对任务</button>
+          <p id="timing" class="hint"></p>
+        </form>
+        <section id="history" aria-labelledby="jobsTitle">
+          <div class="row listBar">
+            <h2 id="jobsTitle">我的任务<span id="count"></span></h2>
+            <button id="refresh" aria-label="刷新任务"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8.25 8.25 0 1 0-.4 6M20 4v6h-6"/></svg></button>
+          </div>
+          <div id="empty" class="panel">
+            <svg aria-hidden="true" viewBox="0 0 34 34"><rect x="6" y="4" width="22" height="26" rx="5"/><path d="M12 11h10m-10 6h10m-10 6h5"/></svg>
+            <span><b>还没有任务</b><small>派单后，进度和文字结果会显示在这里。</small></span>
+          </div>
+          <div id="jobs"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="devices" aria-labelledby="deviceTitle">
+    <div class="row"><h2 id="deviceTitle">我的电脑</h2><button id="closeDevices">完成</button></div>
+    <div id="deviceList"></div>
+    <p class="hint">要添加电脑，请用手机扫描另一台 Mac 的远程配对二维码。</p>
+    <button id="forget" class="danger">移除当前电脑的配对</button>
+  </dialog>
+  <dialog id="reviewPanel" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle">核对这项任务</h2>
+    <dl>
+      <dt>接收电脑</dt><dd id="toMachine"></dd>
+      <dt>执行工具</dt><dd id="toEngine"></dd>
+      <dt>确认方式</dt><dd id="toApproval"></dd>
+      <dt>文件权限</dt><dd id="toAccess"></dd>
+    </dl>
+    <div id="toPrompt"></div>
+    <p id="consequence"></p>
+    <div class="actions">
+      <button class="secondary" id="edit">返回修改</button>
+      <button class="primary" id="send">确认发送</button>
+    </div>
+  </dialog>
+  <dialog id="removePanel" aria-labelledby="removeTitle">
+    <h2 id="removeTitle">移除这台电脑？</h2>
+    <p id="removeDetail"></p>
+    <div class="actions"><button class="secondary" id="cancelRemove">取消</button><button id="confirmRemove" class="danger">移除配对</button></div>
+  </dialog>
+  <template id="jobTemplate">
+    <details class="panel job">
+      <summary>
+        <span class="jobMeta"><strong class="engine"></strong><time></time><span class="status"></span></span>
+        <span class="jobTitle"><span class="prompt"></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m4 7 5 5 5-5"/></svg></span>
+      </summary>
+      <div class="jobBody"><small class="access"></small><p class="result"></p><button class="copy">复制结果</button></div>
+    </details>
+  </template>
+  <div id="toast" role="status" hidden></div>
+<dialog id="unlock"><form><h2>解锁我的电脑</h2><small></small>
+<input aria-label="配对密码" type="password" placeholder="配对密码" minlength="8" maxlength="128" required>
+<input id="repeatPassword" aria-label="确认密码" type="password" placeholder="再次输入" autocomplete="new-password" minlength="8" maxlength="128" required>
+<button type="submit">继续</button></form></dialog>
+</body>
+</html>

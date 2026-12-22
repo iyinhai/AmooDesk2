@@ -4,6 +4,7 @@ const token=location.hash.slice(1)||sessionStorage.getItem('desk')
 sessionStorage.setItem('desk',token||'');history.replaceState(null,'','/')
 const state={jobs:[],engines:[],source:'adb',watch:'',devices:0}
 let key='',sessions=[],view='chat',selectedTitle='',listBusy=false,histBusy=false,stamp=0,lastLines='',saving=false,toastTimer,lastState='',qrUntil=0,connected=false,queuedUntil=0,sendCount=0
+const inboxState={ready:false,files:[],baseline:null,kind:'all',serial:0,busy:false,preview:0,unread:0,receiving:new Set(),received:new Set()}
 const drafts=new Map()
 let demoSince=0,needsWake=false
 const demoChats=new Map()
@@ -22,6 +23,7 @@ function previewMode(){
  $('present').setAttribute('aria-pressed',on)
  $('listLabel').textContent=on?'常用指令':'最近对话'
  $('search').parentElement.hidden=on;$('reload').hidden=on
+ resetInboxPrivacy()
 }
 function showEngines(){
  $('apps').replaceChildren()
@@ -104,27 +106,30 @@ async function loadList(reset=false){
  finally{if(call===stamp){listBusy=false;$('reload').disabled=false;drawList()}}
 }
 function title(){
- const tasks=view==='tasks'
+ const tasks=view==='tasks',remote=view==='remote'
  $('chat').classList.toggle('home',!key)
- $('new').classList.toggle('active',!key&&!tasks)
+ $('new').classList.toggle('active',!key&&view==='chat')
  $('machine').querySelector('span').textContent=state.machine||'Mac'
 
- $('chat').hidden=tasks;$('tasks').hidden=!tasks;$('watch').hidden=tasks;$('newJob').hidden=!tasks
+ $('chat').hidden=view!=='chat';$('tasks').hidden=!tasks;$('watch').hidden=view!=='chat';$('newJob').hidden=!tasks
+ $('remote').hidden=!remote;$('remoteRefresh').hidden=!remote;$('remoteTab').classList.toggle('active',remote)
+ if(!remote){hideRemoteCode();$('remoteTab').removeAttribute('aria-current')}
  $('taskTab').classList.toggle('active',tasks)
- $('title').textContent=tasks?'电脑任务':key?selectedTitle||'Amoo 对话':'Amoo'
- $('subtitle').textContent=tasks?'由这台 Mac 执行，手机提交的任务需逐条确认':state.source==='adb'?'StepX Neo':'StepLink'
+ $('title').textContent=remote?'远程派单':tasks?'电脑任务':key?selectedTitle||'Amoo 对话':'Amoo'
+ $('subtitle').textContent=remote?'配对与权限':tasks?'在这台 Mac 上处理任务和查看结果':state.source==='adb'?'StepX Neo':'StepLink'
  const active=!!state.watch&&!demoSince
  $('watch').classList.toggle('on',active)
  $('watch').querySelector('span').textContent=active?'正在接收派单':'接收派单'
  const p=visibleJobs().filter(x=>x.status==='pending').length
  window.webkit?.messageHandlers?.pending?.postMessage(p);$('badge').hidden=!p;$('badge').textContent=p
  const pending=p&&!tasks, warning=demoSince?'':state.watchError
- $('banner').hidden=!pending&&!warning&&(!active||tasks)
+ $('banner').hidden=remote||(!pending&&!warning&&(!active||tasks))
  $('banner').classList.toggle('warn',!!pending||!!warning)
  $('banner').textContent=warning|| (pending?p+' 个任务待确认，点击查看 →':'正在接收「'+(sessions.find(x=>x.key===state.watch)?.title||'指定会话')+'」的新指令 · 点击管理')
  $('banner').onclick=pending?showTasks:watchDialog
  $('clients').textContent=state.lan?(state.devices?state.devices+' 已配对':'已开启'):''
  $('deviceName').textContent=state.source==='adb'?'StepX Neo':'StepLink'
+ inboxHeading()
 }
 function selectChat(k='',t=''){
  if(view==='chat')drafts.set(key,$('prompt').value)
@@ -156,9 +161,13 @@ async function readHistory(force=false){
    else head.textContent='我'
    const tools=el('div',null,'row');tools.append(btn('复制','copy',()=>copy(line.text),'icon'))
    if(line.role==='assistant')tools.append(btn('交给电脑','device-laptop',()=>newJob('codex',line.text),'icon'))
-   a.append(head,el('div',line.text,'prose'),tools);block.append(a)
+   a.append(head)
+   if(line.text?.trim())a.append(el('div',line.text,'prose'))
+   addAttachments(a,k,line.files)
+   if(line.text?.trim())a.append(tools)
+   block.append(a)
   }
-  if(!lines.length)block.append(el('p','这条会话暂时没有文字消息。'))
+  if(!lines.length)block.append(el('p','这条会话暂时没有消息。'))
   $('lines').replaceChildren(block)
   if(stay)scroll.scrollTop=scroll.scrollHeight
  }catch(e){if(k===key&&id===histSeq){needsWake=e.message.includes('点亮手机');info(false,needsWake?'等待手机唤醒':'连接中断');$('note').textContent=e.message;$('note').dataset.wait='yes'}}
@@ -232,7 +241,7 @@ async function pair(choice){
  const personal=choice==='personal'||(typeof choice!=='string'&&!demoSince)
  const res=await api('lan',{action:personal?'personal':'tasks'});qrUntil=res.expires
  modal('手机扫码','<div class="segment"><button id="personal">我的手机</button><button id="tasksOnly">仅派任务</button></div><p id="scope"></p><img id="qr" alt="局域网配对二维码"><small id="remaining"></small><p class="lanNote">同一 Wi-Fi 下用浏览器打开。仅在可信私人网络使用，局域网 HTTP 传输未加密。切换只影响新码，关闭入口会断开所有手机。</p><div class="between" id="pairBtns"></div>')
- $('scope').textContent=personal?'允许直接使用你的 Amoo 账号对话，也能给电脑派任务。请只让自己的手机扫这个码。':'只能派任务和查看自己的结果，无法使用你的 Amoo 账号。'
+ $('scope').textContent=personal?'允许使用你的 Amoo 账号对话、派任务和传文件。请只让自己的手机扫码。':'可以派任务、查看自己的结果及向 Mac 传文件，无法使用你的 Amoo 账号。'
  $(personal?'personal':'tasksOnly').classList.add('picked')
  click('personal',()=>pair('personal'));click('tasksOnly',()=>pair('tasks'))
  $('qr').src=res.qr;const b=$('pairBtns')
@@ -290,10 +299,20 @@ function drawJobs(){
   const actions=el('div',null,'row')
   async function act(action,write=false){await api('action',{action,id:j.id,write});await sync()}
   if(j.status==='pending'){
-   const box=el('input');box.type='checkbox';box.dataset.job=j.id;box.checked=checked.has(j.id)
-   if(!engine(j.engine).handoff){const l=el('label');l.append(box,'允许写入本任务目录');actions.append(l)}
-   card.append(el('small',!engine(j.engine).handoff?(j.engine==='dsh'?'使用本机 DeepSeek Harness，默认只读。本次单独创建临时会话。':'默认只读。写入限制不等于读取隔离，请先核对指令。'):'确认后将打开应用并覆盖剪贴板，请在应用内按 ⌘V 核对后发送。'))
-   actions.append(btn('拒绝','x',()=>act('cancel'),'border right'),btn(!engine(j.engine).handoff?'确认运行':'打开并复制','check',()=>act('approve',box.checked),'solid'))
+   const handoff=engine(j.engine).handoff
+   let box=null
+   if(j.remoteApproved)card.append(el('small',j.write?'手机已授权写入此任务目录，等待执行。':'手机已授权只读，等待执行。'))
+   else if(handoff)card.append(el('small','确认后将打开应用并覆盖剪贴板，请在应用内按 ⌘V 核对后发送。'))
+   else{
+    if(j.canWrite){
+     box=el('input');box.type='checkbox';box.dataset.job=j.id;box.checked=checked.has(j.id)
+     const l=el('label');l.append(box,'允许写入本任务目录');actions.append(l)
+    }
+    const permission=j.canWrite?'默认只读。':'此远程任务仅允许只读执行。'
+    card.append(el('small',permission+(j.engine==='dsh'?'使用本机 DeepSeek Harness，单独创建临时会话。':'写入限制不等于读取隔离，请先核对指令。')))
+   }
+   actions.append(btn('拒绝','x',()=>act('cancel'),'border right'))
+   if(!j.remoteApproved)actions.append(btn(handoff?'打开并复制':box?'确认运行':'确认只读运行','check',()=>act('approve',box?.checked===true),'solid'))
   }else if(j.status==='running'){
    actions.append(btn('停止','player-stop',()=>act('cancel')))
   }else{
@@ -324,23 +343,24 @@ async function sync(){
   const s=await api('state'),sig=JSON.stringify(s.jobs)
   const init=!state.engines.length
   Object.assign(state,s);if(init){if(s.presentation){demoSince=Date.now();previewMode();drawList()};showEngines()};title();tick()
+  if(!inboxState.ready){inboxState.ready=true;$('inboxTab').disabled=false;loadInbox()}
   if(sig!==lastState){lastState=sig;if(view==='tasks')drawJobs()}
  }catch(e){info(false,'本机服务不可用')}
  finally{syncing=false}
 }
 click('machine',()=>{
- modal('我的电脑','<div class="between sample"><b id="thisMac"></b><span>本机 · 局域网</span></div><p>扫描这台 Mac 的二维码，任务就会交给它处理。</p><h3>另一台 Mac</h3><p>在另一台 Mac 上打开 Amoo Desk，手机与它连接同一 Wi-Fi 后扫描那台电脑的二维码。每台 Mac 单独保存自己的任务。</p>')
+ modal('我的电脑','<div class="between sample"><b id="thisMac"></b><span>本机</span></div><p>和 Mac 在同一 Wi-Fi 时，可使用「手机扫码」。外出前，先用「远程派单」配对自己的手机。</p><h3>另一台 Mac</h3><p>在另一台 Mac 上安装 Amoo Desk 2 并单独配置中转服务，再扫描它的远程配对码。每台 Mac 单独保存自己的任务。</p>')
  $('thisMac').textContent=state.machine||'Mac'
- $('modalBody').append(btn('给本机派任务','qrcode',pair,'solid'))
+ $('modalBody').append(btn('同一 Wi-Fi 扫码','qrcode',pair),btn('远程派单','cloud-lock',()=>{dismiss();showRemote()},'solid'))
 })
 async function togglePresentation(){
  if(saving)return toast('请等待发送结束')
  if(!demoSince&&state.watch&&!confirm('开启展示模式将停止接收当前会话的派单，继续吗？'))return
- if(demoSince&&!confirm('关闭展示模式后，手机会话与电脑任务将重新显示。确定关闭吗？'))return
+ if(demoSince&&!confirm('关闭展示模式后，手机会话、电脑任务和之前收到的文件将重新显示。确定关闭吗？'))return
  await api('presentation',{action:demoSince?'off':'on'});state.watch='';state.watchError=''
  demoSince=demoSince?0:Date.now()
  $('search').value='';$('prompt').value='';drafts.clear();demoChats.clear();key='';previewMode();selectChat();drawJobs()
- toast(demoSince?'已隐藏历史对话与之前的任务':'已显示所有会话')
+ toast(demoSince?'已隐藏历史对话、任务和文件':'已显示所有会话')
 }
 click('present',togglePresentation)
 click('new',()=>selectChat());click('reload',()=>loadList());click('taskTab',showTasks);click('newJob',()=>newJob());click('scan',pair);click('watch',watchDialog);click('guide',watchDialog);click('device',devices);click('send',send)
@@ -354,3 +374,362 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!connecte
 setInterval(sync,2300);setInterval(tick,1000)
 setInterval(()=>{if(!document.hidden)readHistory()},3800)
 previewMode();sync().then(()=>{if(state.engines.length)loadList()})
+
+// 远程入口与局域网扫码分别管理。轮询只更新状态，不替换表单或抢走焦点。
+const remoteUI={data:null,changed:false,busy:false,polling:false,seq:0,revealUntil:0,error:''}
+const remoteModes=[...document.querySelectorAll('[name="remoteMode"]')]
+function hideRemoteCode(){
+ remoteUI.revealUntil=0
+ $('remoteCode').hidden=true
+ $('remoteCode').removeAttribute('src')
+}
+function showRemote(){
+ if(view==='chat')drafts.set(key,$('prompt').value)
+ if(view!=='remote')hideRemoteCode()
+ view='remote'
+ title();drawList()
+ renderRemote()
+ return requestRemote('state')
+}
+function remoteName(){
+ return $('remoteName').value.trim()
+}
+function remoteAction(){
+ return remoteModes.find(r=>r.checked)?.value||'local'
+}
+function remoteTimer(seconds){
+ const pad=n=>String(n).padStart(2,'0')
+ return pad(Math.floor(seconds/60))+':'+pad(seconds%60)
+}
+function renderRemote(){
+ if(view!=='remote')return
+ const {data:s,busy,error}=remoteUI
+ const active=!!(s?.active||s?.paired),paired=!!s?.paired
+ const waiting=active&&!paired
+ const expires=Math.max(0,Math.ceil((Number(s?.expires||0)-Date.now())/1000))
+ const qr=waiting&&expires&&s?.qr?.startsWith('data:image/png;base64,')?s.qr:''
+ const concealed=!!demoSince&&remoteUI.revealUntil<=Date.now()
+ const showQR=!!qr&&!concealed&&!document.hidden
+ const issue=error||s?.error||(s&&!s.configured?'这个版本未配置远程服务。你仍可使用左侧的「手机扫码」。':'')
+ const ready=!!s?.configured&&!error
+ const set=(id,msg)=>{if($(id).textContent!==msg)$(id).textContent=msg}
+ set('remoteError',issue);$('remoteError').hidden=!issue
+ $('remoteTab').setAttribute('aria-current','page')
+ const status=$('remoteStatus')
+ const connected=paired&&s.online&&!issue
+ status.classList.toggle('good',connected)
+ status.classList.toggle('warn',!!issue)
+ set('remoteStatus',issue?'连接异常':!s?'正在检查连接':paired?(connected?'已配对 · 在线':'已配对 · 暂未连接'):waiting?(qr?'等待扫码':'配对码已过期'):'尚未开启')
+ $('remoteIndicator').hidden=!active
+ $('remoteIndicator').textContent=paired?(connected?'在线':'已配对'):'待扫码'
+ $('remoteRefresh').disabled=busy
+ $('remoteName').disabled=busy||active||!ready
+ $('remoteModes').disabled=busy||active||!ready
+ $('remoteCreate').hidden=paired||!!(demoSince&&qr)
+ $('remoteTasks').hidden=!paired
+ $('remoteCreate').disabled=busy||!ready||!remoteName()
+ $('remoteCreate').querySelector('span').textContent=busy?'正在处理…':waiting?'更换配对码':'生成远程配对码'
+ $('remoteStop').hidden=!active
+ $('remoteStop').disabled=busy
+ set('remoteStop',paired?'关闭并撤销配对':'停止配对')
+ $('remoteReveal').hidden=!demoSince||!qr
+ $('remoteReveal').disabled=busy
+ set('remoteReveal',showQR?'立即隐藏':'显示 30 秒')
+ if(showQR){
+  if($('remoteCode').getAttribute('src')!==qr)$('remoteCode').src=qr
+  $('remoteCode').hidden=false
+ }else hideRemoteCode()
+ $('remoteSymbol').hidden=showQR
+ const symbol=paired?'device-mobile':qr?'cloud-lock':waiting?'clock':'qrcode'
+ if($('remoteSymbol').dataset.icon!==symbol){
+  $('remoteSymbol').dataset.icon=symbol
+  $('remoteSymbol').innerHTML=icon(symbol)
+ }
+ set('remoteStep',paired?'已配对的手机':'用自己的手机扫码')
+ let headline='准备配对',detail='选好确认方式，生成一次性配对码，再用手机相机扫描。'
+ if(!s){
+  headline=issue?'无法读取配对状态':'正在读取配对状态'
+  detail=issue?'请检查网络后刷新。':''
+ }else if(paired){
+  headline=connected?'手机已配对':'已保留手机配对'
+  const last=s.lastSync?new Date(s.lastSync).toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}):''
+  detail=(last?'上次同步 '+last+'。':'')+'更换手机或调整权限前，请先撤销配对。'
+ }else if(showQR){
+  headline='有效期 '+remoteTimer(expires)
+  detail='仅限本人扫码，请勿转发或公开展示。'
+ }else if(qr){
+  headline='展示模式已隐藏配对码'
+  detail='远程配对码仅限本人使用。请先暂停投屏或录制。'
+ }else if(waiting){
+  headline='配对码已过期'
+  detail='请更换配对码，或停止配对后调整权限。'
+ }
+ set('remoteHeadline',headline);set('remoteDetail',detail)
+ let privacy='配对后，手机可以派任务和查看执行结果。配对码仅限本人使用。'
+ if(remoteAction()==='read')privacy='手机批准后就会执行任务。只读限制写入，仍可能读取文件，请核对每条指令。'
+ if(remoteAction()==='write')privacy='手机可以批准任务写入独立任务目录。仅限自己的手机配对，丢失后请立即撤销。'
+ if(demoSince)privacy='展示模式下请勿向他人展示远程配对码。'+privacy
+ set('remotePrivacy',privacy)
+}
+async function requestRemote(action,body={},manual=false){
+ const updating=action!=='state'
+ if(remoteUI.busy||(remoteUI.polling&&!manual&&!updating))return
+ const seq=++remoteUI.seq
+ remoteUI.busy=updating;remoteUI.polling=!updating
+ if(updating)hideRemoteCode()
+ renderRemote()
+ try{
+  const result=await api('remote-'+action,body)
+  if(seq!==remoteUI.seq)return
+  remoteUI.error=''
+  remoteUI.data=result
+  if(updating||result.active||result.paired||!remoteUI.changed){
+   $('remoteName').value=(result.name||state.machine||'我的 Mac').slice(0,32)
+   const mode=remoteModes.find(b=>b.value===result.mode)||remoteModes[0]
+   mode.checked=true
+  }
+  if(updating)remoteUI.changed=false
+  if(action==='stop')toast('已关闭远程派单')
+  else if(manual&&view==='remote'&&!result.error&&result.configured)toast('已刷新配对状态')
+ }catch(e){
+  if(seq!==remoteUI.seq)return
+  remoteUI.error=e.message||'暂时无法读取状态，请刷新重试。'
+ }finally{
+  if(seq===remoteUI.seq){remoteUI.busy=false;remoteUI.polling=false;renderRemote()}
+ }
+}
+click('remoteTab',showRemote)
+click('remoteTasks',showTasks)
+click('remoteRefresh',()=>requestRemote('state',{},true))
+click('remoteStop',async()=>{
+ if(!confirm(remoteUI.data?.paired?'确定关闭远程派单并撤销手机配对？再次使用时需要重新扫码。':'确定停止配对？当前二维码与已建立的远程配对将失效。'))return
+ await requestRemote('stop')
+})
+click('remoteCreate',async()=>{
+ if(!remoteName()||remoteUI.data?.paired)return
+ if(remoteUI.data?.active&&!confirm('更换后，之前的配对码将立即失效。继续吗？'))return
+ await requestRemote('pair',{action:remoteAction(),prompt:remoteName()})
+})
+click('remoteReveal',()=>{
+ if(remoteUI.revealUntil>Date.now())hideRemoteCode()
+ else if(confirm('远程配对码仅限本人使用。确认当前没有投屏或录屏，再显示二维码。'))remoteUI.revealUntil=Date.now()+30000
+ renderRemote()
+})
+$('remoteName').oninput=()=>{remoteUI.changed=true;renderRemote()}
+$('remoteModes').onchange=()=>{remoteUI.changed=true;renderRemote()}
+document.addEventListener('visibilitychange',()=>{
+ if(view!=='remote')return
+ if(document.hidden)hideRemoteCode()
+ else requestRemote('state')
+})
+setInterval(()=>{if(view==='remote'&&!document.hidden)requestRemote('state')},5000)
+setInterval(()=>{if(view==='remote'&&remoteUI.data?.active&&!remoteUI.data.paired)renderRemote()},1000)
+// Local file inbox. Metadata can refresh independently of the active chat.
+// Preview and attachment retrieval are always separate, explicit actions.
+function inboxHeading(){
+ const open=view==='inbox'
+ $('inbox').hidden=!open
+ $('inboxTab').classList.toggle('active',open)
+ $('inboxRefresh').hidden=!open
+ if(!open)return
+ $('chat').hidden=true
+ $('watch').hidden=true
+ $('new').classList.remove('active')
+ $('title').textContent='收到的文件'
+ $('subtitle').textContent='仅保存在这台 Mac'
+}
+function updateFileBadge(count){
+ inboxState.unread=count
+ $('inboxBadge').hidden=!count
+ $('inboxBadge').textContent=count||''
+}
+function resetInboxPrivacy(){
+ const s=inboxState
+ s.serial++
+ s.files=[]
+ s.baseline=null
+ s.busy=false
+ s.kind='all'
+ s.received.clear()
+ updateFileBadge(0)
+ $('inboxList').replaceChildren()
+ $('inboxCount').textContent=''
+ $('inboxStatus').textContent=''
+ $('inboxPrivacy').hidden=!demoSince
+ $('inboxRefresh').disabled=false
+ closeFilePreview()
+ if(s.ready)loadInbox()
+}
+function showInbox(){
+ if(view==='chat')drafts.set(key,$('prompt').value)
+ view='inbox'
+ updateFileBadge(0)
+ title()
+ drawList()
+ drawInbox()
+ loadInbox()
+}
+function readableSize(n){
+ if(!Number.isFinite(n)||n<=0)return ''
+ if(n<1024)return n+' B'
+ return n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'
+}
+function fileInfo(file,metadata){
+ const row=el('div',null,'fileItem')
+ const kind=el('i',null,'fileKind'+(file.image?' imageKind':''))
+ kind.innerHTML=icon(file.image?'photo':'file-description')
+ const info=el('div',null,'fileInfo')
+ const name=el('b',file.name||'未命名文件')
+ name.title=name.textContent
+ info.append(name,el('small',[readableSize(file.size),metadata].filter(Boolean).join(' · ')))
+ row.append(kind,info)
+ return row
+}
+function addAttachments(article,session,files){
+ if(!Array.isArray(files))return
+ for(const file of files){
+  if(!file||typeof file!=='object')continue
+  const ready=file.available&&file.id
+  const desc=ready?(file.image?'手机图片':'手机文件'):'暂不可接收，请在手机网页用「传文件」发送'
+  const row=fileInfo(file,desc)
+  row.classList.add('chatFile')
+  if(ready){
+   const receive=el('button',null,'border receiveFile')
+   receive.dataset.file=file.id
+   receive.onclick=()=>receiveAttachment(session,file.id)
+   drawReceiveButton(receive)
+   row.append(receive)
+  }
+  article.append(row)
+ }
+}
+function drawReceiveButton(button){
+ const id=button.dataset.file,s=inboxState
+ const busy=s.receiving.has(id),done=s.received.has(id)
+ button.disabled=busy||done
+ button.innerHTML=icon(done?'check':busy?'loader-2':'download')
+ button.append(done?'已接收':busy?'正在接收…':'接收到 Mac')
+}
+async function receiveAttachment(session,id){
+ const s=inboxState
+ if(key!==session||view!=='chat'||s.receiving.has(id)||s.received.has(id))return
+ const presentation=demoSince
+ s.receiving.add(id)
+ document.querySelectorAll('.receiveFile').forEach(drawReceiveButton)
+ try{
+  const received=await api('receive',{key:session,id})
+  if(!received?.name||!received?.folder)throw Error('未收到文件保存确认，请核对收件箱。')
+  if(presentation!==demoSince)return
+  s.received.add(id)
+  toast('附件已保存到「收到的文件」')
+  loadInbox()
+ }catch(e){if(presentation===demoSince)toast(e.message)}
+ finally{
+  s.receiving.delete(id)
+  document.querySelectorAll('.receiveFile').forEach(drawReceiveButton)
+ }
+}
+function drawInbox(){
+ if(view!=='inbox')return
+ const s=inboxState,root=$('inboxList')
+ const files=s.files.filter(f=>s.kind==='all'||(s.kind==='image')===!!f.image)
+ $('inboxPrivacy').hidden=!demoSince
+ $('inboxCount').textContent=files.length||''
+ for(const b of $('inboxFilters').children){
+  const picked=b.dataset.kind===s.kind
+  b.setAttribute('aria-pressed',String(picked))
+  b.classList.toggle('picked',picked)
+ }
+ root.replaceChildren()
+ if(!files.length){
+  const empty=el('div',null,'inboxEmpty')
+  const logo=el('i')
+  logo.innerHTML=icon('inbox')
+  empty.append(logo,el('h2',s.files.length?'没有这一类文件':demoSince?'本次展示还没有收到文件':'还没有收到文件'))
+  empty.append(el('p',s.files.length?'选择「全部」查看其他文件。':'从手机接收的文件会出现在这里。'))
+  root.append(empty)
+  return
+ }
+ const list=el('div',null,'fileRows')
+ for(const f of files){
+  const t=new Date(f.created)
+  const date=Number.isNaN(t.getTime())?'':t.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+  const row=fileInfo(f,date)
+  if(f.image)row.append(btn('预览','preview',()=>previewFile(f),'fileAction previewFile'))
+  row.append(btn('在访达中显示','folder-open',()=>api('reveal-file',{id:f.id}),'fileAction revealFile'))
+  list.append(row)
+ }
+ root.append(list)
+ root.append(el('small','仅列出最近 50 个文件。文件不会自动发送给模型。','inboxFoot'))
+}
+async function loadInbox(manual=false){
+ const s=inboxState
+ if(!s.ready||s.busy)return
+ const serial=++s.serial
+ s.busy=true
+ $('inboxRefresh').disabled=true
+ try{
+  const response=await fetch('/api/inbox',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'})
+  const data=await response.json()
+  if(serial!==s.serial)return
+  if(!response.ok||!Array.isArray(data.files))throw Error(data.error||'未能读取收件箱')
+  const next=data.files.filter(f=>f?.id&&(!demoSince||f.created>=demoSince)).sort((a,b)=>b.created-a.created).slice(0,50)
+  const count=s.baseline?next.filter(f=>!s.baseline.has(f.id)).length:0
+  const changed=!s.baseline||JSON.stringify(next)!==JSON.stringify(s.files)
+  s.baseline=new Set(next.map(f=>f.id))
+  s.files=next
+  $('inboxStatus').textContent=''
+  if(count&&view!=='inbox'){
+   updateFileBadge(s.unread+count)
+   if(!$('modal').open&&!$('filePreview').open)toast('收到 '+count+' 个文件，请在左侧「收到的文件」中查看')
+  }
+  if(changed||manual)drawInbox()
+  if(manual)toast('文件列表已刷新')
+ }catch(e){
+  if(serial===s.serial)$('inboxStatus').textContent='读取文件列表失败，请稍后刷新。'
+ }finally{
+  if(serial===s.serial){s.busy=false;$('inboxRefresh').disabled=false}
+ }
+}
+function closeFilePreview(){
+ inboxState.preview++
+ $('filePreview').close()
+ $('previewImage').removeAttribute('src')
+ $('previewImage').hidden=true
+ $('previewName').textContent='图片预览'
+ $('previewHint').textContent=''
+}
+async function previewFile(file){
+ const serial=++inboxState.preview
+ const image=$('previewImage')
+ $('previewName').textContent=file.name
+ $('previewHint').textContent='正在读取图片…'
+ image.hidden=true
+ $('filePreview').showModal()
+ try{
+  const r=await fetch('/api/preview-file?id='+encodeURIComponent(file.id),{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'})
+  if(!r.ok)throw Error('暂时无法读取图片，请刷新文件列表。')
+  const data=await r.blob()
+  if(!/^image\/(jpeg|png|webp|gif)$/i.test(data.type))throw Error('无法预览此格式。')
+  const url=await new Promise((resolve,reject)=>{
+   const reader=new FileReader()
+   reader.onload=()=>resolve(reader.result)
+   reader.onerror=()=>reject(Error('读取图片失败'))
+   reader.readAsDataURL(data)
+  })
+  if(serial!==inboxState.preview||!$('filePreview').open)return
+  image.src=url
+  await image.decode()
+  if(serial!==inboxState.preview||!$('filePreview').open)return
+  $('previewHint').textContent=''
+  image.hidden=false
+ }catch(e){if(serial===inboxState.preview)$('previewHint').textContent='无法预览这张图片，请在访达中查看。'}
+}
+click('inboxTab',showInbox)
+click('inboxRefresh',()=>loadInbox(true))
+click('inboxScan',pair)
+click('closePreview',closeFilePreview)
+$('filePreview').oncancel=e=>{e.preventDefault();closeFilePreview()}
+$('filePreview').onclick=e=>{if(e.target===$('filePreview'))closeFilePreview()}
+for(const b of $('inboxFilters').children)b.onclick=()=>{inboxState.kind=b.dataset.kind;drawInbox()}
+setInterval(()=>{if(!document.hidden&&(view==='inbox'||state.lan))loadInbox()},5000)

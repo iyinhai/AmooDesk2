@@ -25,10 +25,16 @@
       <button id="retry" hidden>重新连接</button>
     </section>
     <section id="workspace" hidden>
+      <div class="pageTools">
       <nav class="switcher" aria-label="切换页面">
         <button id="chatTab" type="button" aria-controls="chatPage" aria-pressed="false">Amoo 对话</button>
         <button id="taskTab" type="button" aria-controls="taskPage" aria-pressed="false">交给电脑</button>
       </nav>
+      <button id="openUpload" type="button" aria-haspopup="dialog" aria-label="传文件到 Mac">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v10a4 4 0 0 1-8 0V8a2 2 0 0 1 4 0v9" transform="rotate(39 12 12)"/></svg>
+        <span>传文件</span>
+      </button>
+      </div>
       <div id="offline" role="status" hidden></div>
       <section id="chatPage" aria-label="Amoo 对话" hidden>
         <div id="chatLocked" class="card" hidden>
@@ -109,6 +115,39 @@
       </div>
       </section>
     </section>
+    <dialog id="uploadPanel" aria-labelledby="uploadTitle" aria-describedby="uploadNote">
+      <div class="uploadHeading">
+        <h2 id="uploadTitle">传文件到 Mac</h2>
+        <button id="closeUpload" type="button">关闭</button>
+      </div>
+      <p id="uploadTarget"></p>
+      <p id="uploadNote">文件只传到这台电脑，不会自动发给 Amoo 或其他模型。</p>
+      <div id="uploadPicker">
+        <input type="file" id="pickImages" accept="image/*" multiple hidden>
+        <input type="file" id="pickFiles" multiple hidden>
+        <button type="button" id="chooseImages">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/></svg>
+          选择图片
+        </button>
+        <button type="button" id="chooseFiles">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/></svg>
+          浏览文件
+        </button>
+      </div>
+      <p id="uploadLimit">每次最多 5 个，每个不超过 25 MB。</p>
+      <div id="uploadList"></div>
+      <progress id="uploadProgress" aria-label="文件传输中" hidden></progress>
+      <p id="uploadStatus" role="status" hidden></p>
+      <p id="uploadError" role="alert" hidden></p>
+      <button type="button" id="uploadSend" disabled>发送到 Mac</button>
+    </dialog>
+    <template id="fileTemplate">
+      <div class="fileRow">
+        <svg class="icon document" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h6l6 6v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5Zm8-2v6h6M9 14h6m-6 3h4"/></svg>
+        <svg class="icon photo" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/></svg>
+        <div><strong></strong><small></small></div>
+      </div>
+    </template>
     <div id="toast" role="status" hidden></div>
     <template id="turnTemplate">
       <div class="turn">

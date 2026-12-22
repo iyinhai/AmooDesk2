@@ -175,3 +175,46 @@ body.chatMode #toast {bottom:calc(84px + env(safe-area-inset-bottom));pointer-ev
   #welcome {padding:15px 0}
   #welcome img,#welcome p,.chatMode #welcome .chatIdeas {display:none}
 }
+
+.pageTools {display:flex;align-items:center;gap:9px}
+.pageTools .switcher {flex:1;min-width:0}
+#openUpload {min-height:41px;padding:0 12px 0 9px;border-radius:13px;font-size:14px;color:var(--accent);background:white;gap:3px;white-space:nowrap}
+#openUpload[data-error=true] {color:var(--error)}
+#openUpload .icon {height:20px;width:20px}
+#uploadPanel {color:var(--ink);background:white;width:min(92vw,430px);max-height:89vh;max-height:89dvh;overscroll-behavior:contain;border:0;border-radius:24px;padding:16px 20px 20px;box-shadow:0 20px 70px #10112722}
+#uploadPanel::backdrop {background:#15151c58;backdrop-filter:blur(5px)}
+body:has(#uploadPanel[open]) {overflow:hidden}
+.uploadHeading {display:flex;align-items:center;justify-content:space-between}
+#closeUpload {color:var(--accent);min-height:40px;font-size:15px}
+#uploadPanel p {font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#uploadPanel #uploadTarget {font-weight:590;margin:7px 0 4px}
+#uploadNote,#uploadLimit {color:var(--sub)}
+#uploadPicker {display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:18px 0 8px}
+#uploadPicker button {padding:13px 0;border-radius:15px;color:var(--ink);background:var(--paper);font-size:14px}
+#uploadPanel #uploadLimit {font-size:12px;text-align:center}
+#uploadList:not(:empty) {margin-top:13px}
+.fileRow {display:flex;min-width:0;align-items:center;gap:10px;padding:9px 0}
+.fileRow+.fileRow {border-top:1px solid var(--line)}
+.fileRow .icon {width:22px;height:22px;color:var(--sub)}
+.fileRow div {min-width:0;flex:1;overflow-wrap:anywhere}
+.fileRow strong,.fileRow small {display:block;line-height:1.5}
+.fileRow strong {font-size:14px;font-weight:560}
+.fileRow small {font-size:12px;color:var(--sub);margin-top:1px}
+.fileRow button {font-size:13px;min-height:40px;padding:0 4px;color:var(--accent)}
+#uploadProgress {width:100%;height:6px;accent-color:var(--accent)}
+#uploadStatus,#uploadError {margin-top:9px}
+#uploadStatus {color:var(--sub)}
+#uploadError {color:var(--error)}
+#uploadSend {margin-top:16px;width:100%;border-radius:24px;min-height:47px;font-size:16px;color:white;background:var(--accent);font-weight:580}
+#uploadSend:disabled {background:#e4e4e9;color:var(--sub)}
+#uploadPicker button:disabled,.fileRow button:disabled {opacity:.5}
+#chatLog {grid-template-columns:minmax(0,1fr)}
+.chatFiles {width:fit-content;min-width:min(210px,100%);max-width:92%;background:white;border-radius:17px;padding:2px 13px}
+.chatText:not([hidden])+.chatFiles {margin-top:7px}
+.user .chatFiles {margin-left:auto}
+@media(max-width:360px){
+  .pageTools {gap:6px}
+  .pageTools button {font-size:13px}
+  #openUpload {padding-inline:7px;font-size:13px}
+  #uploadPanel {padding-inline:15px}
+}

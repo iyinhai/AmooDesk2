@@ -36,6 +36,7 @@
     $('connection').textContent = text;
     $('connection').className = state;
     online = state === 'online';
+    checkUpload();
     validate();
     checkChat();
   }
@@ -50,6 +51,7 @@
   }
   function expired(reason) {
     version++;
+    clearUpload();
     resetPairChat();
     remember('');
     code = '';
@@ -60,17 +62,17 @@
     pairPage('请重新扫码', reason || '请在 Mac 上重新生成二维码，再用手机扫描。');
   }
 
-  async function api(path, body) {
-    const stop = new AbortController();
-    const timeout = setTimeout(() => stop.abort(), path === 'mobile-chat' ? 72000 : path === 'mobile-history' ? 32000 : 8500);
+  async function api(path, body, stop = new AbortController()) {
+    const multipart = body instanceof FormData;
+    const timeout = setTimeout(() => stop.abort(), multipart ? 240000 : path === 'mobile-chat' ? 72000 : path === 'mobile-history' ? 32000 : 8500);
     const headers = {};
     if (token && path !== 'pair') headers.Authorization = 'Bearer ' + token;
-    if (body) headers['Content-Type'] = 'application/json';
+    if (body && !multipart) headers['Content-Type'] = 'application/json';
     let response, data;
     try {
       response = await fetch('/api/' + path, {
         method:body ? 'POST' : 'GET', headers, cache:'no-store', redirect:'error',
-        body:body ? JSON.stringify(body) : undefined, signal:stop.signal
+        body:multipart ? body : body ? JSON.stringify(body) : undefined, signal:stop.signal
       });
       data = await response.json().catch(() => null);
     } catch {
@@ -84,6 +86,145 @@
     return data;
   }
   function authError(err) { return err.status === 401 || err.status === 403; }
+
+  const panel = $('uploadPanel');
+  let files = [], receipt = [], uploading = null, retryUpload = false, unconfirmed = false;
+
+  function displayBytes(size) {
+    if (!Number.isFinite(size) || size < 0) return '';
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    return (size / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function fileRow(file, hint) {
+    const row = $('fileTemplate').content.firstElementChild.cloneNode(true);
+    const photo = file.image === true || file.type?.startsWith('image/');
+    row.querySelector(photo ? '.document' : '.photo').remove();
+    row.querySelector('strong').textContent = file.name || (photo ? '图片' : '附件');
+    row.querySelector('small').textContent = [displayBytes(file.size), hint].filter(Boolean).join(' · ');
+    return row;
+  }
+
+  function checkUpload() {
+    $('openUpload').querySelector('span').textContent = uploading ? '发送中' : retryUpload ? '待重试' : '传文件';
+    $('openUpload').dataset.error = String(retryUpload);
+    $('uploadPicker').hidden = $('uploadLimit').hidden = !!receipt.length;
+    $('chooseImages').disabled = $('chooseFiles').disabled = !!uploading || files.length >= 5;
+    $('uploadProgress').hidden = !uploading;
+    $('uploadSend').disabled = !receipt.length && (!online || !files.length || !!uploading);
+    $('uploadSend').textContent = receipt.length ? '完成' : uploading ? '正在发送…' : retryUpload ?
+      '重新发送' : files.length ? '发送 ' + files.length + ' 个文件到 Mac' : '发送到 Mac';
+    $('closeUpload').textContent = uploading ? '收起' : '关闭';
+    for (const b of $('uploadList').querySelectorAll('button')) b.disabled = !!uploading;
+  }
+
+  function renderFiles() {
+    const list = $('uploadList');
+    list.replaceChildren();
+    for (const item of receipt) list.append(fileRow(item, 'Mac 已接收'));
+    files.forEach((file, index) => {
+      const row = fileRow(file);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '移除';
+      remove.setAttribute('aria-label', '移除 ' + file.name);
+      remove.addEventListener('click', () => {
+        if (uploading) return;
+        files.splice(index, 1);
+        if (!files.length) {
+          retryUpload = unconfirmed = false;
+          message('uploadError', '');
+        }
+        renderFiles();
+      });
+      row.append(remove);
+      list.append(row);
+    });
+    checkUpload();
+  }
+
+  function clearUpload() {
+    uploading?.abort();
+    uploading = null;
+    files = [];
+    receipt = [];
+    retryUpload = unconfirmed = false;
+    $('pickFiles').value = $('pickImages').value = '';
+    panel.close();
+    message('uploadStatus', '');
+    message('uploadError', '');
+    renderFiles();
+  }
+
+  function chooseFiles(event) {
+    const selectedFiles = Array.from(event.target.files);
+    event.target.value = '';
+    if (uploading || receipt.length || !selectedFiles.length) return;
+    if (files.length + selectedFiles.length > 5) return message('uploadError', '每次最多传 5 个文件，请减少选择或分批发送。');
+    if (selectedFiles.some(f => !f.size)) return message('uploadError', '不能发送空文件，请重新选择。');
+    const large = selectedFiles.find(f => f.size > 25 * 1024 * 1024);
+    if (large) return message('uploadError', '「' + large.name + '」超过 25 MB，请重新选择。');
+    const unique = [...files];
+    for (const f of selectedFiles) {
+      if (!unique.some(other => other.name === f.name && other.size === f.size && other.lastModified === f.lastModified)) unique.push(f);
+    }
+    message('uploadError', unique.length < files.length + selectedFiles.length ? '已跳过重复选择的文件。' : '');
+    files = unique;
+    renderFiles();
+  }
+
+  async function sendFiles() {
+    if (uploading) return;
+    if (receipt.length) return clearUpload();
+    if (!token || !online || !files.length) return;
+    if (unconfirmed && !confirm('上次未收到确认，请先核对 Mac，避免重复传输。确定重新发送？')) return;
+    const epoch = version;
+    const body = new FormData();
+    for (const file of files) body.append('files', file, file.name);
+    uploading = new AbortController();
+    message('uploadError', '');
+    message('uploadStatus', '正在发送 ' + files.length + ' 个文件，请保持网页打开。');
+    checkUpload();
+    try {
+      const ack = await api('upload', body, uploading);
+      if (epoch !== version) return;
+      if (!Array.isArray(ack.files) || ack.files.length !== files.length || ack.files.some(f => !f?.id || !f.name)) {
+        throw new Error('没有收到完整的文件回执');
+      }
+      receipt = ack.files;
+      files = [];
+      retryUpload = unconfirmed = false;
+      message('uploadStatus', '请在 Mac 的「收到的文件」中查看。');
+      if (!panel.open) tell('Mac 已接收 ' + receipt.length + ' 个文件');
+    } catch (err) {
+      if (epoch !== version) return;
+      if (authError(err)) return expired(err.message);
+      retryUpload = true;
+      unconfirmed = !err.status || err.status >= 500 || err.status < 400;
+      message('uploadStatus', '');
+      message('uploadError', err.message + (unconfirmed ? '。请先核对 Mac 上的文件，再决定是否重发。' : ''));
+      if (!panel.open) tell('传输未确认，请点「待重试」查看');
+    } finally {
+      if (epoch === version) {
+        uploading = null;
+        renderFiles();
+      }
+    }
+  }
+
+  $('openUpload').addEventListener('click', () => {
+    $('uploadTarget').textContent = '接收电脑 · ' + $('machine').textContent;
+    checkUpload();
+    panel.showModal();
+  });
+  $('closeUpload').addEventListener('click', () => panel.close());
+  panel.addEventListener('close', () => { if (receipt.length) clearUpload(); });
+  $('chooseImages').addEventListener('click', () => $('pickImages').click());
+  $('chooseFiles').addEventListener('click', () => $('pickFiles').click());
+  $('pickImages').addEventListener('change', chooseFiles);
+  $('pickFiles').addEventListener('change', chooseFiles);
+  $('uploadSend').addEventListener('click', sendFiles);
 
   function validate() {
     const text = $('prompt').value;
@@ -314,16 +455,31 @@
 
   function renderChat(lines) {
     if (!Array.isArray(lines)) throw new Error('暂时无法读取对话');
-    const rows = lines.filter(m => ['user','assistant'].includes(m?.role) && typeof m.text === 'string' && m.text.trim());
-    if (rows.length === transcript.length && rows.every((m,i) => m.role === transcript[i].role && m.text === transcript[i].text)) return;
+    const rows = lines.filter(m => ['user','assistant'].includes(m?.role)).map(m => ({
+      role:m.role, text:typeof m.text === 'string' ? m.text : '',
+      files:Array.isArray(m.files) ? m.files.filter(f => f && typeof f === 'object') : []
+    })).filter(m => m.text.trim() || m.files.length);
+    const unchanged = (m,i) => m.role === transcript[i]?.role && m.text === transcript[i].text &&
+      JSON.stringify(m.files) === JSON.stringify(transcript[i].files);
+    if (rows.length === transcript.length && rows.every(unchanged)) return;
     const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 76;
     const log = $('chatLog');
     rows.forEach((m,i) => {
-      if (transcript[i]?.role === m.role && transcript[i].text === m.text) return;
+      if (unchanged(m,i)) return;
       const turn = $('turnTemplate').content.firstElementChild.cloneNode(true);
       turn.classList.add(m.role);
-      turn.querySelector('.chatText').textContent = m.text;
-      if (m.role === 'user') turn.querySelector('.answerActions').remove();
+      const text = turn.querySelector('.chatText');
+      text.textContent = m.text;
+      text.hidden = !m.text.trim();
+      if (m.files.length) {
+        const attachments = document.createElement('div');
+        attachments.className = 'chatFiles';
+        for (const file of m.files) {
+          attachments.append(fileRow(file, '仅可在 Mac 接收'));
+        }
+        text.after(attachments);
+      }
+      if (m.role === 'user' || !m.text.trim()) turn.querySelector('.answerActions').remove();
       else {
         turn.querySelector('.copyAnswer').addEventListener('click', () => copy(m.text));
         for (const b of turn.querySelectorAll('[data-transfer]')) {
@@ -456,6 +612,7 @@
       code = location.hash.slice(1);
       history.replaceState(null, '', location.pathname);
       version++;
+      clearUpload();
       resetPairChat();
       polling = false;
       remember('');

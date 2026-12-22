@@ -210,12 +210,13 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 			_, _ = w.Write(b)
 			return
 		}
-		if (path == "/api/state" && r.Method != "GET") || (path != "/api/state" && r.Method != "POST") {
+		get := path == "/api/state" || path == "/api/inbox" || path == "/api/preview-file"
+		if (get && r.Method != "GET") || (!get && r.Method != "POST") {
 			problem(w, 405, "请求方式错误")
 			return
 		}
 		var req request
-		if r.Method == "POST" {
+		if r.Method == "POST" && path != "/api/upload" {
 			if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 				problem(w, 415, "请使用 JSON 请求")
 				return
@@ -262,6 +263,10 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 				return
 			}
 			owner = token
+			if path == "/api/upload" {
+				d.lanUpload(w, r, lan, token)
+				return
+			}
 			if chatAllowed && (path == "/api/mobile-chat" || path == "/api/mobile-history" || path == "/api/mobile-new") {
 				res, e := d.mobileChat(r.Context(), lan, token, path, req)
 				if e != nil {
@@ -286,6 +291,12 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 		var result any = data{"ok": true}
 		var err error
 		switch path {
+		case "/api/upload":
+			problem(w, 403, "请用扫码配对的手机上传文件")
+			return
+		case "/api/inbox", "/api/reveal-file", "/api/preview-file":
+			d.lanInbox(w, r, req)
+			return
 		case "/api/state":
 			result = d.state(owner)
 		case "/api/jobs":
@@ -320,10 +331,24 @@ func (d *Desk) handler(addr, admin string, lan *LAN) http.Handler {
 			if err != nil {
 				err = errors.New("无法保存展示设置")
 			}
+		case "/api/remote-state", "/api/remote-pair", "/api/remote-stop":
+			if d.relay == nil {
+				err = errors.New("远程服务未启动")
+				break
+			}
+			if path == "/api/remote-pair" {
+				err = d.relay.begin(ctx, req.Action, req.Prompt)
+			}
+			if path == "/api/remote-stop" {
+				err = d.relay.stop(ctx)
+			}
+			result = d.relay.snapshot()
 		case "/api/channel":
 			err = d.use(req)
 		case "/api/sessions":
 			result, err = ch.Sessions(ctx)
+		case "/api/receive":
+			result, err = d.receive(ctx, ch, req.Key, req.ID)
 		case "/api/history":
 			if req.Key == "" {
 				err = errors.New("请选择会话")
@@ -363,7 +388,7 @@ func main() {
 	if err != nil {
 		panic("找不到用户目录")
 	}
-	root := filepath.Join(home, "Amoo Desk")
+	root := filepath.Join(home, "Amoo Desk 2")
 	if os.MkdirAll(root, 0700) != nil {
 		panic("无法创建 Amoo Desk 目录")
 	}
@@ -373,6 +398,9 @@ func main() {
 	}
 	defer lock.Close()
 	d := newDesk(ctx, root)
+	d.relay = loadRelay(d)
+	d.background.Add(1)
+	go func() { defer d.background.Done(); d.relay.run(ctx) }()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		panic("无法启动本机服务")

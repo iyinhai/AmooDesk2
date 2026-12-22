@@ -2,21 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDisplayName</key><string>Amoo Desk</string>
-    <key>CFBundleName</key><string>Amoo Desk</string>
-    <key>CFBundleExecutable</key><string>AmooDesk</string>
+    <key>CFBundleDisplayName</key><string>Amoo Desk 2</string>
+    <key>CFBundleName</key><string>Amoo Desk 2</string>
+    <key>CFBundleExecutable</key><string>AmooDesk2</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleIdentifier</key><string>local.amoodesk.mac</string>
+    <key>CFBundleIdentifier</key><string>local.amoodesk.mac2</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>2.0.0</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>允许 Amoo Desk 连接同一局域网中的手机，用于收发 Amoo 消息和电脑任务。</string>
+    <string>允许 Amoo Desk 2 连接同一局域网中的手机，用于收发 Amoo 消息和电脑任务。</string>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

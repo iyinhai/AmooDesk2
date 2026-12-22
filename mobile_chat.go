@@ -44,7 +44,7 @@ func (d *Desk) mobileChat(ctx context.Context, lan *LAN, owner, path string, req
 		if key == "" {
 			return []ChatLine{}, nil
 		}
-		return ch.History(ctx, key)
+		return mobileHistory(ch.History(ctx, key))
 	}
 	prompt := strings.TrimSpace(req.Prompt)
 	if prompt == "" || utf8.RuneCountInString(prompt) > 8000 || strings.ContainsRune(prompt, 0) {

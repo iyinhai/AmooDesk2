@@ -1,15 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Amoo Desk</title>
+<title>Amoo Desk 2</title>
 <link rel="stylesheet" href="/app.css"><script src="/icons.js" defer></script><script src="/app.js" defer></script>
 </head><body>
 <aside>
-<div class="brand"><img src="/mark.png" alt=""><b>Amoo Desk</b></div>
+<div class="brand"><img src="/mark.png" alt=""><b>Amoo Desk 2</b></div>
 <nav>
 <button id="new" class="composeLink"><i data-icon="pencil"></i>新建对话<kbd>⌘ N</kbd></button>
 <button id="taskTab"><i data-icon="list-check"></i>电脑任务<em id="badge" hidden></em></button>
+<button id="inboxTab" disabled><i data-icon="inbox"></i>收到的文件<em id="inboxBadge" hidden></em></button>
 <button id="scan"><i data-icon="qrcode"></i>手机扫码<span id="clients"></span></button>
+<button id="remoteTab"><i data-icon="cloud-lock"></i>远程派单<span id="remoteIndicator" hidden></span></button>
 </nav>
 <div class="sect"><b id="listLabel">最近对话</b><button class="icon" id="reload" title="同步会话"><i data-icon="refresh"></i></button></div>
 <label class="search"><i data-icon="search"></i><input type="search" id="search" placeholder="搜索会话" aria-label="搜索手机会话"></label>
@@ -22,7 +24,9 @@
 <div class="heading"><h2 id="title">新建对话</h2><small id="subtitle">Amoo · 手机端</small></div>
 <button id="machine" class="machine"><i data-icon="device-desktop"></i><span>Mac</span><i data-icon="chevron-down"></i></button>
 <button id="watch" class="border"><i data-icon="antenna-bars-5"></i><span>接收派单</span></button>
+<button id="inboxRefresh" class="border" hidden><i data-icon="refresh"></i>刷新文件</button>
 <button id="newJob" class="solid" hidden><i data-icon="plus"></i>新建任务</button>
+<button id="remoteRefresh" class="border" hidden><i data-icon="refresh"></i>刷新状态</button>
 </header>
 <div id="banner" hidden></div>
 <section id="chat" class="home">
@@ -44,7 +48,74 @@
 <div id="quick"><span>交给电脑</span><div id="apps"></div></div></div>
 </section>
 <section id="tasks" hidden><div class="taskInner"><div id="explain"></div><div id="jobs"></div></div></section>
+<section id="remote" hidden aria-label="远程派单设置">
+ <div class="remoteInner">
+  <div class="remoteHero">
+   <div>
+    <div id="remoteStatus" role="status">正在检查连接</div>
+    <h1>在外面，也能用这台 Mac。</h1>
+    <p>手机用移动网络就能派任务、收结果。请保持这台 Mac 联网、唤醒并运行 Amoo Desk 2。</p>
+   </div>
+   <img src="/devices.svg" alt="">
+  </div>
+  <p id="remoteError" role="alert" hidden></p>
+  <div class="remoteGrid">
+   <div class="remoteForm">
+    <label for="remoteName" class="remoteHeading"><span>1</span>给这台 Mac 命名</label>
+    <input id="remoteName" maxlength="32" autocomplete="off" spellcheck="false" placeholder="例如，书房的 Mac">
+    <fieldset id="remoteModes">
+     <legend class="remoteHeading"><span>2</span>选择确认方式</legend>
+     <label><input type="radio" name="remoteMode" value="local" checked><span><b>在 Mac 确认</b><small>每条任务都要在这台电脑上批准。</small></span></label>
+     <label><input type="radio" name="remoteMode" value="read"><span><b>在手机确认 · 只读</b><small>手机批准后执行，不写入工作文件。</small></span></label>
+     <label><input type="radio" name="remoteMode" value="write"><span><b>在手机确认 · 允许写入</b><small>可授权任务写入自己的独立目录。</small></span></label>
+    </fieldset>
+   </div>
+   <div class="remoteScan">
+    <h3 class="remoteHeading"><span>3</span><span id="remoteStep">用自己的手机扫码</span></h3>
+    <div class="remoteStage">
+     <div id="remoteSymbol"><i data-icon="qrcode"></i></div>
+     <img id="remoteCode" width="208" height="208" alt="仅限本人使用的远程配对二维码" hidden>
+     <b id="remoteHeadline"></b>
+     <p id="remoteDetail"></p>
+     <div class="remoteActions">
+      <button id="remoteCreate" class="solid" disabled><i data-icon="qrcode"></i><span>生成远程配对码</span></button>
+      <button id="remoteTasks" class="border" hidden><i data-icon="list-check"></i>查看任务</button>
+      <button id="remoteReveal" class="border" hidden>显示 30 秒</button>
+      <button id="remoteStop" hidden>停止配对</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="remoteFooter">
+   <i data-icon="info-circle"></i><p id="remotePrivacy"></p>
+  </div>
+ </div>
+</section>
+<section id="inbox" hidden>
+ <div class="inboxInner">
+  <div class="inboxIntro">
+   <i data-icon="device-mobile"></i>
+   <div><h3>从手机传到这台 Mac</h3><p>扫码后点「传文件」，或在 Amoo 对话里点「接收到 Mac」。每次最多 5 个文件，单个不超过 25 MB。</p></div>
+   <button id="inboxScan" class="border"><i data-icon="qrcode"></i>手机扫码</button>
+  </div>
+  <div id="inboxPrivacy" hidden><i data-icon="presentation"></i><span>展示模式已隐藏之前的文件。退出展示模式即可查看。</span></div>
+  <div class="inboxTools">
+   <h3>最近接收<span id="inboxCount"></span></h3>
+   <div class="segment" id="inboxFilters" role="group" aria-label="文件类型">
+    <button data-kind="all" aria-pressed="true" class="picked">全部</button>
+    <button data-kind="image" aria-pressed="false">图片</button>
+    <button data-kind="other" aria-pressed="false">其他文件</button>
+   </div>
+  </div>
+  <p id="inboxStatus" role="status"></p>
+  <div id="inboxList"></div>
+ </div>
+</section>
 </main>
+<dialog id="filePreview" aria-labelledby="previewName">
+ <div class="modalTop"><h2 id="previewName">图片预览</h2><button class="icon" id="closePreview" aria-label="关闭图片预览"><i data-icon="x"></i></button></div>
+ <div id="previewStage"><span id="previewHint" role="status"></span><img id="previewImage" alt="" hidden></div>
+</dialog>
 <dialog id="modal"><div class="modalTop"><h2 id="modalTitle"></h2><button class="icon" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="modalBody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

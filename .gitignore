@@ -25,3 +25,17 @@ tasks.json
 .env
 .env.*
 .credentials.yaml
+
+/.[a-z]*/
+!.github/
+.private/
+.amoodesk-operator.json
+.env*
+node_modules/
+/Amoo Desk 2/
+.service.json
+.pair.json
+.pair.json.tmp
+.relay-config.json
+*.dmg
+*.zip

@@ -5,7 +5,7 @@ cd "$root"
 mkdir -p dist
 stage="$(mktemp -d "$root/dist/.build.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/Amoo Desk.app"
+app="$stage/Amoo Desk 2.app"
 res="$app/Contents/Resources"
 mkdir -p "$res" "$app/Contents/MacOS" "$stage/AppIcon.iconset"
 cp mac/Info.plist "$app/Contents/"
@@ -19,7 +19,7 @@ for arch in arm64 x86_64; do
     xcrun swiftc -O -parse-as-library -swift-version 5 -target "$arch-apple-macosx13.0" mac/main.swift -o "$stage/app-$arch"
 done
 xcrun lipo -create "$stage/desk-arm64" "$stage/desk-x86_64" -output "$res/amoodesk"
-xcrun lipo -create "$stage/app-arm64" "$stage/app-x86_64" -output "$app/Contents/MacOS/AmooDesk"
+xcrun lipo -create "$stage/app-arm64" "$stage/app-x86_64" -output "$app/Contents/MacOS/AmooDesk2"
 xcrun swiftc -O mac/icon.swift -o "$stage/draw-icon"
 "$stage/draw-icon" "$stage/master.png"
 for size in 16 32 128 256 512; do
@@ -34,7 +34,7 @@ done
 codesign --force --sign - "$res/amoodesk"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
-target="$root/dist/Amoo Desk.app"
+target="$root/dist/Amoo Desk 2.app"
 if [ -e "$target" ]; then mv "$target" "$stage/previous.app"; fi
 mv "$app" "$target"
 printf '%s\n' "$target"

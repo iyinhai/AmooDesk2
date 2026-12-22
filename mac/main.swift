@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-private let title = "Amoo Desk"
+private let title = "Amoo Desk 2"
 
 private func localURL(_ s: String) -> URL? {
     guard let u = URL(string: s), u.scheme == "http", u.host == "127.0.0.1",
@@ -57,10 +57,10 @@ private final class Desk: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             return menu
         }
         let app = submenu(title)
-        app.addItem(withTitle: "关于 Amoo Desk", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "关于 Amoo Desk 2", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(withTitle: "隐藏 Amoo Desk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "退出 Amoo Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "隐藏 Amoo Desk 2", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "退出 Amoo Desk 2", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = submenu("编辑")
         for (label, sel, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"),
                                   ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
@@ -99,7 +99,7 @@ private final class Desk: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         proc.standardError = FileHandle.nullDevice
         proc.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async {
-                self?.fail("本机服务已停止，请重新打开 Amoo Desk。")
+                self?.fail("本机服务已停止，请重新打开 Amoo Desk 2。")
             }
         }
         child = proc
@@ -153,7 +153,7 @@ private final class Desk: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         guard !closing && !reported else { return }
         reported = true
         let alert = NSAlert()
-        alert.messageText = "无法继续使用 Amoo Desk"
+        alert.messageText = "无法继续使用 Amoo Desk 2"
         alert.informativeText = reason
         alert.addButton(withTitle: "退出")
         alert.runModal()
